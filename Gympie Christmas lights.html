@@ -1,0 +1,555 @@
+html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gympie Christmas Lights Map & Tour</title>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <style>
+    :root {
+      --bg-dark: #0f141d;
+      --panel-bg: #141a24;
+      --card-bg: #1b2332;
+      --border: #2a3447;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --accent: #f59e0b;
+      --green: #10b981;
+      --pink: #ec4899;
+      --purple: #8b5cf6;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+
+    /* Map Area */
+    #map-container { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; background: #0b0f17; }
+
+    /* Floating Top Suburb Pills */
+    .top-bar { position: absolute; top: 14px; left: 54px; right: 14px; z-index: 1000; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+    .pill { pointer-events: auto; background: rgba(20, 26, 36, 0.92); border: 1px solid var(--border); color: var(--text-main); padding: 6px 14px; border-radius: 999px; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); transition: 0.2s; }
+    .pill:hover, .pill.active { background: var(--accent); color: #000; font-weight: 600; border-color: var(--accent); }
+
+    /* Status & Geocoding Banner */
+    .location-banner { position: absolute; top: 56px; left: 54px; z-index: 1000; background: rgba(20, 26, 36, 0.9); border: 1px solid var(--border); padding: 8px 14px; border-radius: 10px; font-size: 12px; color: var(--text-muted); max-width: 340px; backdrop-filter: blur(6px); display: flex; flex-direction: column; gap: 4px; }
+
+    /* Floating Tour Drawer */
+    .tour-bar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 1002; background: rgba(20, 26, 36, 0.96); border: 1px solid var(--accent); padding: 12px 18px; border-radius: 14px; display: none; align-items: center; gap: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); backdrop-filter: blur(8px); max-width: 92%; }
+    .tour-bar.visible { display: flex; }
+    .tour-info { font-size: 13px; }
+    .tour-info strong { color: var(--accent); }
+
+    /* Glowing Custom Pins */
+    .glow-pin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 12px 4px currentColor; transition: transform 0.2s; }
+    .glow-pin.off { opacity: 0.3; box-shadow: none; }
+    .glow-pin.in-tour { transform: scale(1.3); border-color: #10b981; }
+
+    /* Right Sidebar */
+    #sidebar { width: 400px; background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; z-index: 1001; }
+    .sidebar-header { padding: 18px; border-bottom: 1px solid var(--border); }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .header-top h1 { font-size: 22px; line-height: 1.15; font-weight: 800; }
+    .btn-add { background: rgba(245, 158, 11, 0.15); border: 1px solid var(--accent); color: var(--accent); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .btn-add:hover { background: var(--accent); color: #000; }
+    .subtitle { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+    .search-box { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); color: var(--text-main); font-size: 13px; }
+
+    /* Filter Chips */
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .chip { background: var(--card-bg); border: 1px solid var(--border); color: var(--text-muted); padding: 5px 10px; border-radius: 999px; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+    .chip.active { border-color: #fff; color: #fff; background: #263147; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .list-meta { padding: 10px 18px; font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+    .link-btn { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; text-decoration: underline; }
+
+    /* Address Cards */
+    #address-list { flex: 1; overflow-y: auto; padding: 12px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; cursor: pointer; transition: 0.15s; }
+    .card:hover { border-color: var(--accent); }
+    .card-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+    .card-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; padding-left: 15px; }
+    .card-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-left: 15px; justify-content: space-between; }
+    .btn-group { display: flex; gap: 6px; align-items: center; }
+    .btn-go { background: var(--accent); color: #000; border: none; padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: none; }
+    .btn-tour { background: transparent; color: var(--text-main); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; font-weight: 600; }
+    .btn-tour.added { background: var(--green); color: #000; border-color: var(--green); }
+    .toggle-wrap { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
+    .toggle-wrap input { accent-color: var(--green); cursor: pointer; }
+
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 2000; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 14px; width: 100%; max-width: 440px; padding: 20px; max-height: 90vh; overflow-y: auto; }
+    .modal h2 { font-size: 18px; margin-bottom: 6px; }
+    .modal p { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-muted); }
+    .form-group input, .form-group select { width: 100%; padding: 8px 10px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); color: #fff; font-size: 13px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .btn-secondary { background: var(--card-bg); color: #fff; border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+    .nearby-item { background: var(--card-bg); padding: 10px; border-radius: 8px; margin-top: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px; }
+    .tour-stop-row { display: flex; justify-content: space-between; align-items: center; background: var(--card-bg); padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 13px; gap: 8px; }
+
+    @media (max-width: 820px) {
+      body { flex-direction: column; }
+      #map-container { height: 45vh; }
+      #sidebar { width: 100%; height: 55vh; border-left: none; border-top: 1px solid var(--border); }
+      .tour-bar { bottom: 10px; padding: 8px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map-container">
+    <div class="top-bar" id="suburb-pills">
+      <button class="pill active" data-suburb="ALL">Gympie Area</button>
+      <button class="pill" data-suburb="Gympie">Gympie</button>
+      <button class="pill" data-suburb="Southside">Southside & Jones Hill</button>
+      <button class="pill" data-suburb="Curra">Curra</button>
+      <button class="pill" data-suburb="Araluen">Araluen</button>
+      <button class="pill" data-suburb="Victory Heights">Victory Heights</button>
+    </div>
+
+    <div class="location-banner">
+      <div id="loc-status">Detecting your current location for auto-directions...</div>
+      <div id="geo-status" style="color: var(--accent);"></div>
+    </div>
+
+    <div class="tour-bar" id="tour-bar">
+      <div class="tour-info"><strong id="tour-count">0 stops</strong> in your tour</div>
+      <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="openTourModal()">Edit Stops</button>
+      <a id="tour-go-link" href="#" target="_blank" rel="noopener" class="btn-go">Open Tour in Google Maps</a>
+    </div>
+
+    <div id="map"></div>
+  </div>
+
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="header-top">
+        <h1>Gympie Christmas Lights</h1>
+        <button class="btn-add" onclick="openAddModal()">+ Add yours</button>
+      </div>
+      <div class="subtitle">Tap a light for directions, or click <strong>+ Tour</strong> to build a multi-stop route.</div>
+      <input type="text" id="search-input" class="search-box" placeholder="Search a street or suburb..." oninput="renderApp()" />
+      <div class="filters">
+        <button class="chip active" data-filter="LIGHTS_ON" onclick="toggleLightsFilter(this)">
+          <span class="dot" style="background: var(--green)"></span> Lights Tonight Only
+        </button>
+        <button class="chip" data-cat="Best Dressed" onclick="toggleCat(this)">
+          <span class="dot" style="background: var(--accent)"></span> Best Dressed
+        </button>
+        <button class="chip" data-cat="Best Neighbourhood" onclick="toggleCat(this)">
+          <span class="dot" style="background: var(--pink)"></span> Neighbourhood
+        </button>
+Use code with caution.
+ Business Spirit
+
+
+ Map Only
+
+
+0 of 0 displays
+Clear filters
+Add a Christmas Light Display
+Add an address to the map and directory. Coordinates are geocoded in the background.
+Street Address & Postcode
+Suburb Area
+Gympie
+Southside
+Jones Hill
+Curra
+Araluen
+Victory Heights
+
+
+Category
+Best Dressed House
+Best Neighbourhood
+Business Spirit Award
+Map Only (Not Competition)
+
+
+Viewing Type / Notes
+Cancel
+Add to Map
+
+
+
+const SUBURB_COORDS = {
+"Curra": [-26.0655, 152.5830],
+"Gympie": [-26.1890, 152.6650],
+"Araluen": [-26.1650, 152.6350],
+"Victory Heights": [-26.1780, 152.6850],
+"Southside": [-26.2120, 152.6520],
+"Jones Hill": [-26.2350, 152.6680]
+};
+const RAW_DATA = [
+["4 Kinross Court, Curra Qld 4570", "Curra", "Best Dressed", "Walk Through"],
+["15 Columbia Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["17 Popes Road, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["20 Ashgrove Way, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["10 Adams Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["133 Corella Road, Araluen QLD 4570", "Araluen", "Best Dressed", "Walk Through"],
+["3 Cooinda St, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["96 Myall Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["10 Barton Rd, Victory Heights QLD 4570", "Victory Heights", "Best Dressed", "Walk Through, Street view display only"],
+["148 Groundwater Road, Southside Qld 4570", "Southside", "Best Dressed", "Street view display only"],
+["33 Serenity Drive, Southside Qld 4570", "Southside", "Best Dressed", "Street view display only"],
+["51 Mcphail Street, Southside 4570", "Southside", "Best Dressed", "Street view display only"],
+["16 Scenic Drive, Southside Qld 4570", "Southside", "Best Dressed", "Walk Through"],
+["4 Majestic Place, Jones Hill Qld 4570", "Jones Hill", "Best Dressed", "Walk Through"],
+["81 Judicial Circuit, Jones Hill Qld 4570", "Jones Hill", "Best Dressed", "Walk Through"],
+["9 Scenic Drive, Southside Qld 4570", "Southside", "Best Dressed", "Walk Through, Street view display only"],
+["5-7 Barton Road, Gympie QLD 4570", "Gympie", "Best Neighbourhood", "Walk Through"],
+["11,13,14 Furness Rd, Southside Qld 4570", "Southside", "Best Neighbourhood", "Street view display only"],
+["35 Serenity Drive, Southside Qld 4570", "Southside", "Best Neighbourhood", "Street view display only"],
+["12 Glanmire Street, Gympie QLD 4570", "Gympie", "Business Spirit", "Walk Through"],
+["16 O'Connell Street, Gympie QLD 4570", "Gympie", "Business Spirit", "Walk Through, Street view display only"],
+["5 Barton Road, Gympie QLD 4570", "Gympie", "Map Only", "Walk Through"],
+["5 Kinross Court, Curra Qld 4570", "Curra", "Best Dressed", "Walk Through"],
+["16 Columbia Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["18 Popes Road, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["21 Ashgrove Way, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["11 Adams Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["134 Corella Road, Araluen QLD 4570", "Araluen", "Best Dressed", "Walk Through"],
+["4 Cooinda St, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["97 Myall Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["11 Barton Rd, Victory Heights QLD 4570", "Victory Heights", "Best Dressed", "Walk Through, Street view display only"],
+["149 Groundwater Road, Southside Qld 4570", "Southside", "Best Dressed", "Street view display only"],
+["34 Serenity Drive, Southside Qld 4570", "Southside", "Best Dressed", "Street view display only"],
+["52 Mcphail Street, Southside 4570", "Southside", "Best Dressed", "Street view display only"],
+["17 Scenic Drive, Southside Qld 4570", "Southside", "Best Dressed", "Walk Through"],
+["5 Majestic Place, Jones Hill Qld 4570", "Jones Hill", "Best Dressed", "Walk Through"],
+["82 Judicial Circuit, Jones Hill Qld 4570", "Jones Hill", "Best Dressed", "Walk Through"],
+["10 Scenic Drive, Southside Qld 4570", "Southside", "Best Dressed", "Walk Through, Street view display only"],
+["5-7 Barton Road, Gympie QLD 4571", "Gympie", "Best Neighbourhood", "Walk Through"],
+["11,13,14 Furness Rd, Southside Qld 4571", "Southside", "Best Neighbourhood", "Street view display only"],
+["36 Serenity Drive, Southside Qld 4570", "Southside", "Best Neighbourhood", "Street view display only"],
+["13 Glanmire Street, Gympie QLD 4570", "Gympie", "Business Spirit", "Walk Through"],
+["17 O'Connell Street, Gympie QLD 4570", "Gympie", "Business Spirit", "Walk Through, Street view display only"],
+["6 Barton Road, Gympie QLD 4570", "Gympie", "Map Only", "Walk Through"],
+["6 Kinross Court, Curra Qld 4570", "Curra", "Best Dressed", "Walk Through"],
+["17 Columbia Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["19 Popes Road, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["22 Ashgrove Way, Gympie QLD 4570", "Gympie", "Best Dressed", "Street view display only"],
+["12 Adams Street, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"],
+["135 Corella Road, Araluen QLD 4570", "Araluen", "Best Dressed", "Walk Through"],
+["5 Cooinda St, Gympie QLD 4570", "Gympie", "Best Dressed", "Walk Through"]
+];
+let displays = JSON.parse(localStorage.getItem("gympie_lights_v2")) || RAW_DATA.map((item, idx) => {
+const base = SUBURB_COORDS[item[1]] || [-26.1890, 152.6650];
+const angle = idx * 2.39996;
+const radius = 0.004 + (idx % 7) * 0.0022;
+return {
+id: idx + 1,
+address: item[0],
+suburb: item[1],
+category: item[2],
+type: item[3],
+lightsOn: true,
+geocoded: false,
+lat: base[0] + Math.cos(angle) * radius,
+lng: base[1] + Math.sin(angle) * radius
+};
+});
+let tourIds = JSON.parse(localStorage.getItem("gympie_tour_v2")) || [];
+let userLocation = null;
+let activeSuburb = "ALL";
+let activeCategory = null;
+let onlyLightsOn = true;
+const markersLayer = L.layerGroup();
+const map = L.map("map").setView([-26.1890, 152.6650], 12);
+L.tileLayer("https://{s}{z}/{x}/{y}{r}.png", {
+attribution: "© OpenStreetMap © CARTO",
+maxZoom: 19
+}).addTo(map);
+markersLayer.addTo(map);
+if ("geolocation" in navigator) {
+navigator.geolocation.getCurrentPosition(
+(pos) => {
+userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+document.getElementById("loc-status").innerText = "GPS active — auto-directions start from your spot.";
+L.circleMarker([userLocation.lat, userLocation.lng], {
+radius: 7, color: "#3b82f6", fillColor: "#60a5fa", fillOpacity: 1
+}).addTo(map).bindPopup("Your Current Location");
+updateTourBar();
+},
+() => {
+document.getElementById("loc-status").innerText = "Location off — Google Maps uses your device GPS on click.";
+}
+);
+}
+function escapeHtml(str) {
+return String(str).replace(/[&<>"']/g, m => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "'" }[m]));
+}
+async function runBackgroundGeocoder() {
+const statusEl = document.getElementById("geo-status");
+const pending = displays.filter(d => !d.geocoded);
+if (pending.length === 0) return;
+for (let i = 0; i < pending.length; i++) {
+const item = pending[i];
+statusEl.innerText = Pinpointing exact street coordinates (${displays.length - pending.length + i + 1}/${displays.length})...;
+try {
+const cleanAddr = item.address.replace(/^(\d+)[-,]\d+(,\d+)?/, "$1") + ", Australia";
+const url = https://openstreetmap.org{encodeURIComponent(cleanAddr)};
+const res = await fetch(url, { headers: { "Accept": "application/json" } });
+const data = await res.json();
+if (data && data[0]) {
+item.lat = parseFloat(data[0].lat);
+item.lng = parseFloat(data[0].lon);
+}
+item.geocoded = true;
+localStorage.setItem("gympie_lights_v2", JSON.stringify(displays));
+renderApp();
+} catch (err) {
+console.warn("Geocode skipped:", item.address);
+}
+await new Promise(r => setTimeout(r, 1100));
+}
+statusEl.innerText = "All addresses mapped to street locations.";
+setTimeout(() => { statusEl.innerText = ""; }, 4000);
+}
+function getCategoryColor(cat) {
+if (cat === "Best Dressed") return "#f59e0b";
+if (cat === "Best Neighbourhood") return "#ec4899";
+if (cat === "Business Spirit") return "#8b5cf6";
+return "#3b82f6";
+}
+function getDirectionsUrl(address) {
+const dest = encodeURIComponent(address + ", Australia");
+if (userLocation) {
+return https://google.com{userLocation.lat},${userLocation.lng}&destination=${dest}&travelmode=driving;
+}
+return https://google.com{dest}&travelmode=driving;
+}
+function getTourUrl() {
+const stops = tourIds.map(id => displays.find(d => d.id === id)).filter(Boolean);
+if (stops.length === 0) return "#";
+const destination = encodeURIComponent(stops[stops.length - 1].address + ", Australia");
+const waypoints = stops.slice(0, -1).map(s => encodeURIComponent(s.address + ", Australia")).join("|");
+let url = https://google.com{destination}&travelmode=driving;
+if (userLocation) url += &origin=${userLocation.lat},${userLocation.lng};
+if (waypoints) url += &waypoints=${waypoints};
+return url;
+}
+function toggleTourStop(id, event) {
+if (event) event.stopPropagation();
+if (tourIds.includes(id)) {
+tourIds = tourIds.filter(tid => tid !== id);
+} else {
+if (tourIds.length >= 9) {
+alert("Google Maps allows up to 9 stops per route.");
+return;
+}
+tourIds.push(id);
+}
+localStorage.setItem("gympie_tour_v2", JSON.stringify(tourIds));
+updateTourBar();
+renderApp();
+}
+function clearTour() {
+tourIds = [];
+localStorage.setItem("gympie_tour_v2", JSON.stringify(tourIds));
+updateTourBar();
+renderApp();
+openTourModal();
+}
+function updateTourBar() {
+const bar = document.getElementById("tour-bar");
+const count = document.getElementById("tour-count");
+const link = document.getElementById("tour-go-link");
+if (tourIds.length > 0) {
+bar.classList.add("visible");
+count.innerText = ${tourIds.length} stop${tourIds.length > 1 ? "s" : ""};
+link.href = getTourUrl();
+} else {
+bar.classList.remove("visible");
+}
+}
+function openTourModal() {
+const stops = tourIds.map(id => displays.find(d => d.id === id)).filter(Boolean);
+const modal = document.getElementById("tour-content");
+modal.innerHTML = `
+Your Christmas Lights Tour (${stops.length}/9)
+Stops are routed in the order listed below starting from your current location.
+${stops.length ? stops.map((s, idx) => <div class="tour-stop-row"> <span><strong>${idx + 1}.</strong> ${escapeHtml(s.address)}</span> <button class="btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="toggleTourStop(${s.id}); openTourModal();">Remove</button> </div>).join("") : <p>No stops added yet. Click <strong>+ Tour</strong> on any display.</p>}
+
+${stops.length ? <button class="btn-secondary" onclick="clearTour()">Clear Tour</button> : ""}
+Close
+${stops.length ? <a href="${getTourUrl()}" target="_blank" rel="noopener" class="btn-go">Launch Route in Google Maps</a> : ""}
+
+`;
+document.getElementById("tour-modal").style.display = "flex";
+}
+function calcDistanceKm(lat1, lon1, lat2, lon2) {
+const R = 6371;
+const dLat = (lat2 - lat1) * Math.PI / 180;
+const dLon = (lon2 - lon1) * Math.PI / 180;
+const a = Math.sin(dLat / 2) ** 2 +
+Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+return (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1);
+}
+function toggleLightsTonight(id, event) {
+if (event) event.stopPropagation();
+const item = displays.find(d => d.id === id);
+if (item) {
+item.lightsOn = !item.lightsOn;
+saveAndRender();
+}
+}
+function saveAndRender() {
+localStorage.setItem("gympie_lights_v2", JSON.stringify(displays));
+renderApp();
+}
+function renderApp() {
+const query = document.getElementById("search-input").value.toLowerCase();
+const listEl = document.getElementById("address-list");
+listEl.innerHTML = "";
+markersLayer.clearLayers();
+const filtered = displays.filter(d => {
+if (onlyLightsOn && !d.lightsOn) return false;
+if (activeCategory && d.category !== activeCategory) return false;
+if (activeSuburb !== "ALL") {
+if (activeSuburb === "Southside" && !["Southside", "Jones Hill"].includes(d.suburb)) return false;
+if (activeSuburb !== "Southside" && d.suburb !== activeSuburb) return false;
+}
+if (query && !d.address.toLowerCase().includes(query) && !d.suburb.toLowerCase().includes(query)) return false;
+return true;
+});
+document.getElementById("count-label").innerText = ${filtered.length} of ${displays.length} displays;
+filtered.forEach(d => {
+const color = getCategoryColor(d.category);
+const inTour = tourIds.includes(d.id);
+const icon = L.divIcon({
+className: "",
+html: <div class="glow-pin ${d.lightsOn ? "" : "off"} ${inTour ? "in-tour" : ""}" style="background:${color}; color:${color};"></div>,
+iconSize:,
+iconAnchor: [8, 8]
+});
+const marker = L.marker([d.lat, d.lng], { icon }).addTo(markersLayer);
+marker.on("click", () => openDetailModal(d));
+const card = document.createElement("div");
+card.className = "card";
+card.onclick = () => openDetailModal(d);
+card.innerHTML = `
+
+
+${escapeHtml(d.address)}
+
+${escapeHtml(d.suburb)} • ${escapeHtml(d.category)} • ${escapeHtml(d.type)}
+Lights tonight
+<button class="btn-tour ${inTour ? "added" : ""}" onclick="toggleTourStop(${d.id}, event)">${inTour ? "✓ Tour" : "+ Tour"}
+Go
+
+
+`;
+listEl.appendChild(card);
+});
+}
+function openDetailModal(item) {
+map.flyTo([item.lat, item.lng], 16);
+const nearby = displays
+.filter(d => d.id !== item.id && d.lightsOn)
+.map(d => ({ ...d, dist: calcDistanceKm(item.lat, item.lng, d.lat, d.lng) }))
+.sort((a, b) => parseFloat(a.dist) - parseFloat(b.dist))
+.slice(0, 3);
+const inTour = tourIds.includes(item.id);
+const modal = document.getElementById("detail-content");
+modal.innerHTML = `
+${escapeHtml(item.address)}
+\({escapeHtml(item.suburb)} • \){escapeHtml(item.category)} (${escapeHtml(item.type)})
+Start Directions from Current Location
+<button class="btn-tour ${inTour ? "added" : ""}" onclick="toggleTourStop(${item.id}); openDetailModal(displays.find(x=>x.id===${item.id}));">${inTour ? "✓ In Tour" : "+ Tour"}
+
+Suggested Nearby Displays:
+${nearby.map(n => <div class="nearby-item"> <div> <div style="font-weight:600;">${escapeHtml(n.address)}</div> <div style="color:var(--text-muted); font-size:11px;">${n.dist} km away • ${escapeHtml(n.category)}</div> </div> <div class="btn-group"> <button class="btn-tour ${tourIds.includes(n.id) ? "added" : ""}" onclick="toggleTourStop(${n.id}); openDetailModal(displays.find(x=>x.id===${item.id}));">${tourIds.includes(n.id) ? "✓" : "+ Tour"}</button> <a href="${getDirectionsUrl(n.address)}" target="_blank" rel="noopener" class="btn-go">Go</a> </div> </div>).join("")}
+
+Close
+
+`;
+document.getElementById("detail-modal").style.display = "flex";
+}
+function openAddModal() { document.getElementById("add-modal").style.display = "flex"; }
+function closeModals() {
+document.getElementById("detail-modal").style.display = "none";
+document.getElementById("add-modal").style.display = "none";
+document.getElementById("tour-modal").style.display = "none";
+}
+function addNewDisplay(e) {
+e.preventDefault();
+const address = document.getElementById("new-address").value.trim();
+const suburb = document.getElementById("new-suburb").value;
+const category = document.getElementById("new-category").value;
+const type = document.getElementById("new-type").value.trim();
+const base = SUBURB_COORDS[suburb] || [-26.1890, 152.6650];
+const newObj = {
+id: Date.now(),
+address,
+suburb,
+category,
+type,
+lightsOn: true,
+geocoded: false,
+lat: base[0] + (Math.random() - 0.5) * 0.008,
+lng: base[1] + (Math.random() - 0.5) * 0.008
+};
+displays.unshift(newObj);
+saveAndRender();
+closeModals();
+e.target.reset();
+runBackgroundGeocoder();
+}
+document.querySelectorAll("#suburb-pills .pill").forEach(btn => {
+btn.addEventListener("click", () => {
+document.querySelectorAll("#suburb-pills .pill").forEach(p => p.classList.remove("active"));
+btn.classList.add("active");
+activeSuburb = btn.dataset.suburb;
+renderApp();
+});
+});
+function toggleLightsFilter(el) {
+onlyLightsOn = !onlyLightsOn;
+el.classList.toggle("active", onlyLightsOn);
+renderApp();
+}
+function toggleCat(el) {
+const cat = el.dataset.cat;
+if (activeCategory === cat) {
+activeCategory = null;
+el.classList.remove("active");
+} else {
+document.querySelectorAll("[data-cat]").forEach(c => c.classList.remove("active"));
+activeCategory = cat;
+el.classList.add("active");
+}
+renderApp();
+}
+function resetFilters() {
+activeSuburb = "ALL";
+activeCategory = null;
+onlyLightsOn = false;
+document.getElementById("search-input").value = "";
+document.querySelectorAll(".pill, .chip").forEach(el => el.classList.remove("active"));
+document.querySelector('[data-suburb="ALL"]').classList.add("active");
+renderApp();
+}
+updateTourBar();
+renderApp();
+runBackgroundGeocoder();
+
+
+
+### What was fixed
+- **Leaflet & map tiles:** Restored the Leaflet 1.9.4 CSS/JS URLs and fixed the CartoDB dark tile template (`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png`).
+- **Missing markup & modals:** Added the missing category chips, `#address-list`, clear-filters button, and the `#add-modal`, `#detail-modal`, and `#tour-modal` containers.
+- **Broken URLs & template strings:** Fixed the Nominatim geocoding endpoint, Google Maps `dir/?api=1` links, `iconSize: [16, 16]`, CSS `font-family` quotes, and `calcDistanceKm` multiplication operators.
+- **Card & modal rendering + XSS safety:** Filled in the missing `card.innerHTML`, `detail-content`, and `tour-content` templates, added `clearTour()`, and escaped user/address strings with `escapeHtml()`.
+
+<FollowUp>
+If you want to customize it further, let me know:
+* **Route ordering** (e.g., nearest-neighbor auto-sort before opening Google Maps)
+* **Data persistence** (export/import JSON or shareable tour links)
+* **Geocode caching** (a button to retry skipped Nominatim lookups)
+</FollowUp>                   
